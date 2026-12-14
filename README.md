@@ -66,6 +66,16 @@ Shiori 不提供漫画内容，也不附带第三方扩展。扩展是第三方�
 JDK 21 + Node.js 环境下用 Gradle 与 npm 构建：阅读引擎在 `engine-*` 与 `source-*` 模块，
 桌面界面在 `ui-shiori`，Electron 外壳在 `desktop-shell`，前端在 `frontend`，打包脚本在 `tools`。
 
+`./gradlew build` 不需要任何外部二进制。需要额外输入的只有两条链路：
+
+| 任务 | 需要 | 缺失时 |
+|---|---|---|
+| `:desktop:hostTest` | `suwayomi.jar`（约 174 MB 的第三方运行时） | 任务报错并列出查找过的路径，`build` 不受影响 |
+| APK → jar 转换（安装扩展） | `dex-tools` 目录 | 运行时报 `DEX_TOOLS_MISSING`，其它功能正常 |
+
+用 `-PshioriSuwayomiJar=<path>` 或环境变量 `SHIORI_SUWAYOMI_JAR` 指定该 jar。发布前执行
+`./gradlew build publishCheck`。
+
 ## 来源与许可
 
 Shiori 是独立的桌面漫画阅读器，数据层、扩展 ABI 与界面组件衍生自 Komikku，并向上追溯到

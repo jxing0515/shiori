@@ -54,6 +54,21 @@ val verifyIntegration = tasks.register("verifyIntegration") {
     dependsOn(":desktop:uiE2eTest", ":desktop:classes", ":source-host-native:classes")
 }
 
+/**
+ * Release check — everything `build` covers, plus the two flows that need a real runtime:
+ *
+ *   ./gradlew build publishCheck
+ *
+ * `:desktop:hostTest` needs suwayomi.jar (about 174 MB, a third-party runtime that is not in
+ * this repository). When it is missing the task fails with the paths it tried instead of being
+ * skipped silently, so a release check can never pass by omission.
+ */
+tasks.register("publishCheck") {
+    group = "verification"
+    description = "Release check: UI e2e + out-of-process host lifecycle (needs suwayomi.jar)"
+    dependsOn(":desktop:uiE2eTest", ":desktop:hostTest")
+}
+
 gradle.projectsEvaluated {
     rootProject.subprojects.sortedBy { it.path }.forEach { sub ->
         sub.tasks.findByName("test")?.let { testTask ->

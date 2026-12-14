@@ -57,9 +57,47 @@ tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     systemProperty("java.awt.headless", "true")
     systemProperty("shiori.evidenceDir", rootProject.file("docs/evidence").absolutePath)
-    // T6R host lifecycle tests launch the real out-of-process host.
+    // T6R host lifecycle tests read this; only :desktop:hostTest actually needs the runtime.
+    systemProperty("shiori.hostDist", hostDistDir.absolutePath)
+}
+
+/**
+ * Only `HostProcessTest` launches the out-of-process host, and that runtime needs the 174 MB
+ * `suwayomi.jar`, which is a third-party binary and therefore not in this repository. Hanging
+ * that dependency on every Test task made `./gradlew build` fail on a clean clone, so the host
+ * test gets its own opt-in task and `test` skips the single class that needs it.
+ *
+ *   ./gradlew build                             # no external binary needed
+ *   ./gradlew :desktop:hostTest -PshioriSuwayomiJar=<path>
+ */
+tasks.named<Test>("test") {
+    filter {
+        excludeTestsMatching("app.shiori.desktop.e2e.HostProcessTest")
+    }
+}
+
+tasks.register<Test>("hostTest") {
+    group = "verification"
+    description = "T6R: real out-of-process host lifecycle (needs suwayomi.jar, see README)"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform()
+    filter {
+        includeTestsMatching("app.shiori.desktop.e2e.HostProcessTest")
+    }
+    systemProperty("java.awt.headless", "true")
+    systemProperty("shiori.evidenceDir", rootProject.file("docs/evidence").absolutePath)
     systemProperty("shiori.hostDist", hostDistDir.absolutePath)
     dependsOn(":source-host-native:hostDist")
+    doFirst {
+        if (!rootProject.file("source-host-native/build/host-dist/classpath.txt").isFile) {
+            throw GradleException(
+                "hostTest needs the extension host runtime (source-host-native/build/host-dist), " +
+                    "which is assembled from suwayomi.jar. Point -PshioriSuwayomiJar=<path> or " +
+                    "SHIORI_SUWAYOMI_JAR at that jar (about 174 MB, not in this repository) and retry.",
+            )
+        }
+    }
 }
 
 /**
@@ -84,7 +122,6 @@ tasks.register<Test>("uiE2eTest") {
     systemProperty("java.awt.headless", "true")
     systemProperty("shiori.evidenceDir", rootProject.file("docs/evidence").absolutePath)
     systemProperty("shiori.hostDist", hostDistDir.absolutePath)
-    dependsOn(":source-host-native:hostDist")
 }
 
 compose.desktop {

@@ -58,19 +58,20 @@ tasks.withType<Test>().configureEach {
     useJUnitPlatform()
 }
 
-fun resolveSuwayomiJar(): String {
+fun suwayomiJarCandidates(): List<String> {
     val property = project.findProperty("shioriSuwayomiJar")?.toString()
     val env = System.getenv("SHIORI_SUWAYOMI_JAR")
-    val candidates = listOfNotNull(
+    return listOfNotNull(
         property?.takeIf { it.isNotBlank() },
         env?.takeIf { it.isNotBlank() },
         rootProject.file("../_spike/suwayomi/suwayomi.jar").absolutePath,
         rootProject.file("../_archive/_spike/suwayomi/suwayomi.jar").absolutePath,
         rootProject.file("vendor/suwayomi/suwayomi.jar").absolutePath,
     )
-    return candidates.firstOrNull { File(it).isFile }
-        ?: candidates.first()
 }
+
+fun resolveSuwayomiJar(): String =
+    suwayomiJarCandidates().firstOrNull { File(it).isFile } ?: suwayomiJarCandidates().first()
 
 // Native host acceptance: run the lightweight host in its own JVM (no Suwayomi server).
 // Usage: ./gradlew :source-host-native:nativeSmoke [-PnativeExtDir=<dir>] [-PnativeQuery=<q>]
@@ -131,8 +132,25 @@ tasks.register("hostDist") {
     val hostJar = tasks.named<Jar>("jar")
     inputs.files(runtimeClasspath)
     inputs.file(hostJar.flatMap { it.archiveFile })
-    inputs.file(resolveSuwayomiJar())
+    // suwayomi.jar is a 174 MB third-party runtime and is not in this repository, so it cannot be
+    // a mandatory input: declaring it unconditionally failed `./gradlew build` on any clean clone.
+    // Without it the host cannot be assembled, so the task is skipped and says why.
+    val suwayomiJar = resolveSuwayomiJar()
+    if (File(suwayomiJar).isFile) {
+        inputs.file(suwayomiJar)
+    }
     outputs.dir(layout.buildDirectory.dir("host-dist"))
+    onlyIf {
+        val jar = File(resolveSuwayomiJar())
+        if (!jar.isFile) {
+            logger.lifecycle(
+                "hostDist SKIPPED: suwayomi.jar not found. Tried:\n" +
+                    suwayomiJarCandidates().joinToString("\n") { "  - $it" } +
+                    "\nPass -PshioriSuwayomiJar=<path> or set SHIORI_SUWAYOMI_JAR.",
+            )
+        }
+        jar.isFile
+    }
 
     doLast {
         val distDir = layout.buildDirectory.dir("host-dist").get().asFile

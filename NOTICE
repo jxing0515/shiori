@@ -1,0 +1,33 @@
+Shiori
+Copyright 2026 the Shiori contributors
+
+This product is derived from Komikku (https://github.com/komikku-app/komikku), which is
+distributed under the Apache License, Version 2.0, and itself derives from Mihon
+(https://github.com/mihonapp/mihon) and TachiyomiSY. Portions of this product therefore
+originate in those projects and remain under the Apache License, Version 2.0.
+
+Shiori is an independent desktop application. It is not affiliated with, endorsed by, or
+sponsored by Komikku, Mihon, Tachiyomi, TachiyomiSY, Suwayomi, Keiyoushi, or any extension
+author. Product names are used only to describe format and provenance compatibility.
+
+The portable Windows build bundles the following third-party runtimes so that it can start
+without a separately installed JDK or browser:
+
+  Electron / Chromium        https://www.electronjs.org/
+  OpenJDK runtime (jlink)    https://openjdk.org/
+  Kotlin standard library    https://kotlinlang.org/
+  kotlinx.coroutines, kotlinx.serialization
+                             https://github.com/Kotlin
+  OkHttp, Okio               https://square.github.io/okhttp/
+  ASM                        https://asm.ow2.io/
+  SQLDelight, SQLite JDBC    https://sqldelight.github.io/ , https://github.com/xerial/sqlite-jdbc
+  AndroidCompat (Suwayomi)   https://github.com/Suwayomi
+
+Each of the above remains under its own license; consult the corresponding project for the
+full text. Files under `host/` are the reduced Suwayomi runtime used only to load extensions.
+
+EXTENSIONS AND CONTENT ARE NOT INCLUDED
+Shiori does not bundle, host, or distribute manga, manga sources, or third-party extension
+packages. Extensions are separate third-party programs installed by the user. Copyright and
+licensing of each extension belong to its author. Content accessed through an extension is
+the responsibility of the user and of the site that serves it.

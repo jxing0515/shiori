@@ -1,0 +1,217 @@
+/*
+ * 全局基线：深色主题、桌面应用的默认行为、自定义滚动条。
+ *
+ * 两条不可违反的约束（见 docs/PLAN-desktop-shell-migration.md §7）：
+ * 1) 全局 user-select: none，只有输入框与简介正文放开；
+ * 2) 含文字的容器禁止 transform / opacity 动效 —— 元素被提升为合成层后，
+ *    Chromium 会退回灰度抗锯齿（T40 实测 chromaRatio 0.0000）。
+ *    本文件与 library.css 里没有任何 transform / opacity / animation / backdrop-filter。
+ */
+
+:root {
+  --bg: #101014;
+  --surface: #1a1a1f;
+  --surface-2: #212127;
+  --surface-3: #2a2a31;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --text: #e9e4ea;
+  --text-dim: #c7c2cc;
+  --text-faint: #928d9a;
+  --text-ghost: #77727f;
+  --accent: #d3c0ff;
+  --accent-soft: rgba(211, 192, 255, 0.14);
+  --accent-line: rgba(211, 192, 255, 0.42);
+  --on-accent: #2b1a54;
+  --ok: #a8d5a2;
+
+  /* 内容列：与 docs/design/BIGSCREEN-CONTENT-COLUMN.md §3/§4.2 同源 */
+  --rail-w: 80px;
+  --lists-max: 840px;
+  --grid-max: 1440px;
+  --card-min: 180px;
+  --page-pad: 12px;
+  --grid-gap: 12px;
+  --list-row-gap: 8px;
+
+  --radius: 12px;
+  --content-max: var(--grid-max);
+
+  color-scheme: dark;
+}
+
+/* ---------------------------------------------------------------------------
+ * T58：主题（设置 → 外观 → 主题模式 / 纯黑）
+ *
+ * 只有颜色变化，没有 transform / opacity；不参与任何宽度计算，内容列常量（--lists-max /
+ * --grid-max / --card-min / --page-pad）在两个主题下完全相同。默认（没有 data-theme 时）就是
+ * 改动前的深色值，所以未接引擎 / 设置读取失败时像素与原来一致。
+ * ------------------------------------------------------------------------- */
+
+:root[data-theme="light"] {
+  --bg: #f5f2f8;
+  --surface: #fbf9fd;
+  --surface-2: #f0eaf6;
+  --surface-3: #e7dfef;
+  --line: rgba(24, 14, 36, 0.1);
+  --line-strong: rgba(24, 14, 36, 0.18);
+  --text: #211a2b;
+  --text-dim: #3f374b;
+  --text-faint: #6b6377;
+  --text-ghost: #8d8597;
+  --accent: #6b4fd8;
+  --accent-soft: rgba(107, 79, 216, 0.12);
+  --accent-line: rgba(107, 79, 216, 0.42);
+  --on-accent: #ffffff;
+  --ok: #2f6b33;
+
+  color-scheme: light;
+}
+
+:root[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: #cbc3d8;
+  border-color: var(--bg);
+}
+
+:root[data-theme="light"] .scroll-thumb {
+  background: #cbc3d8;
+}
+
+:root[data-theme="dark"][data-amoled="true"] {
+  --bg: #000000;
+  --surface: #050507;
+  --surface-2: #0b0b0e;
+  --surface-3: #131318;
+}
+
+/* 纯黑模式下封面占位与卡片描边保持可见（避免 #000 上「消失」）。 */
+:root[data-amoled="true"] .cover {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/* 档位：COMPACT < 840 ≤ MEDIUM ≤ 1200 < EXPANDED（与 ui-shiori/ResponsiveLayout 一致）
+   这里只影响内容列的 page padding 与网格间距，不影响断点判断本身。 */
+@media (min-width: 840px) {
+  :root {
+    --page-pad: 16px;
+    --grid-gap: 16px;
+  }
+}
+
+@media (min-width: 1201px) {
+  :root {
+    --page-pad: 24px;
+    --grid-gap: 20px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* T91: 统一线性图标。inline-block 让图标在纯文字按钮里也能与基线对齐；在 flex 容器里作为
+   flex 项不参与拉伸（flex: 0 0 auto）。 */
+.icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  vertical-align: -0.16em;
+  /* global.css 里 `svg { fill: currentColor }` 会把线性图标填成实心色块；
+     这里用类选择器覆盖回镂空，子元素显式 fill 的圆点（省略号）不受影响。 */
+  fill: none;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: subpixel-antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+
+  /* 桌面应用：默认不可选中文字（输入框与简介正文单独放开） */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+input,
+textarea,
+.synopsis {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+::selection {
+  background: rgba(211, 192, 255, 0.3);
+  color: #ffffff;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #34343d;
+  border-radius: 6px;
+  border: 2px solid var(--bg);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #45454f;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dt,
+dd,
+ul,
+li {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+svg {
+  display: block;
+  fill: currentColor;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid rgba(211, 192, 255, 0.5);
+  outline-offset: 2px;
+}

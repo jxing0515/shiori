@@ -1,0 +1,545 @@
+/* Reader-only chrome: the image owns the middle track in both modes. Keep the strip's
+   CSS width in sync with heightOf() so decoding a page never moves the saved position. */
+.reader-shell {
+  --reader-pad: clamp(10px, 1.4vw, 24px);
+  --reader-warning: #f4b899;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  /* 显式单列：页码叠层显式占 (row 2, col 1)，否则浏览器会为它再开一个隐式列，
+     把舞台挤到第 2 列、底栏顶到第 1 行（T81 验收 blocker）。 */
+  grid-template-columns: minmax(0, 1fr);
+  /* T92: 只有一行——舞台永远占满整个阅读区。上下工具栏是浮层（见 .reader-bar /
+     .reader-footer 的 position:absolute），隐显不再改行高，所以同一张图的渲染尺寸在
+     两种状态下逐像素一致。旧实现用 auto/0 的三行网格，隐藏工具栏时那两栏的高度会全部
+     补给舞台，图片随之被放大/缩小（用户反馈的「弹菜单图片会变大小」）。 */
+  grid-template-rows: minmax(0, 1fr);
+  min-inline-size: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+}
+:root[data-theme="light"] .reader-shell { --reader-warning: #933d20; }
+
+/* 所有直接子元素都钉在第 1 列：页码叠层显式占 (row 2, col 1) 后，自动排布的舞台会被挤到
+   第 2 列（T81 验收 blocker）。显式占位后，舞台与叠层在同一格里叠放。 */
+.reader-bar, .reader-stage, .reader-strip, .reader-footer, .reader-pagenum,
+.reader-loading, .reader-error { grid-column: 1; grid-row: 1; }
+.reader-bar, .reader-footer, .reader-pagenum { grid-row: 1; }
+.reader-shell:focus { outline: none; }
+.reader-shell :is(button, input, summary):focus-visible,
+.reader-strip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.reader-shell button { touch-action: manipulation; }
+.reader-shell button:disabled { cursor: default; }
+
+.reader-bar {
+  /* T92: 浮层。绝对定位后它不再参与网格行高计算，也就不会在显隐时推挤舞台。 */
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(8px, 1.2vw, 20px);
+  padding: max(5px, env(safe-area-inset-top)) max(var(--reader-pad), env(safe-area-inset-right)) 5px max(var(--reader-pad), env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.reader-bar .reader-back, .reader-return {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.reader-titles { min-inline-size: 0; }
+.reader-eyebrow, .reader-chapter-name {
+  overflow: hidden;
+  margin: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reader-eyebrow { color: var(--text-faint); font-size: 11px; }
+.reader-chapter-name { color: var(--text); font-size: 16px; font-weight: 600; line-height: 1.4; }
+.reader-modes {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.reader-mode {
+  min-width: 50px;
+  min-height: 40px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 13px;
+  cursor: pointer;
+}
+.reader-mode.is-active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.reader-mode:disabled:not(.is-active) { color: var(--text-ghost); }
+
+.reader-stage, .reader-single, .reader-strip { min-height: 0; min-width: 0; }
+.reader-stage { grid-row: 1; overflow: hidden; touch-action: pan-y pinch-zoom; }
+.reader-strip { grid-row: 1; }
+.reader-single {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  /* safe center: a page taller than the stage starts at the top instead of being clipped above it. */
+  align-items: safe center;
+  justify-items: safe center;
+}
+.reader-page-image { display: block; width: 100%; height: 100%; object-fit: contain; }
+.reader-image-wait {
+  position: absolute;
+  inset-block-end: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  pointer-events: none;
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.reader-strip {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+}
+.reader-spacer { width: 100%; }
+.reader-strip-page {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 920px;
+  margin-inline: auto;
+  overflow: hidden;
+}
+
+.reader-footer {
+  /* T92: 浮层，悬在舞台底部（.reader-track 的绝对定位仍以它为包含块）。 */
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas:
+    "status status status"
+    "chapter nav end";
+  align-items: center;
+  gap: 4px 12px;
+  border-top: 1px solid var(--line);
+  padding: 8px max(var(--reader-pad), env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(var(--reader-pad), env(safe-area-inset-left));
+  background: var(--surface);
+}
+.reader-track { position: absolute; inset: 0 0 auto; height: 2px; pointer-events: none; }
+.reader-track span { display: block; height: 100%; background: var(--accent); }
+.reader-status {
+  grid-area: status;
+  min-inline-size: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding-inline: 4px;
+}
+.reader-position-note, .reader-save { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-position-note { flex: 1 1 auto; min-width: 0; color: var(--text-dim); font-size: 12.5px; }
+.reader-save, .reader-shortcuts { color: var(--text-faint); font-size: 12px; }
+.reader-save { flex: 0 0 auto; }
+.reader-save.is-saved { color: var(--ok); }
+.reader-save.is-not-saved, .reader-save.is-error { color: var(--reader-warning); }
+.reader-navigation { grid-area: nav; justify-self: center; display: flex; justify-content: center; align-items: stretch; gap: 6px; min-width: 0; }
+.reader-nav-step, .reader-position, .reader-quick-jumps button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  min-height: 44px;
+  padding: 4px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+}
+.reader-nav-step { font-weight: 600; }
+.reader-nav-step.is-next:not(:disabled) { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+.reader-nav-step:disabled, .reader-quick-jumps button:disabled { border-color: var(--line); background: var(--surface); color: var(--text-ghost); }
+.reader-glyph { font: 22px/1 sans-serif; }
+.reader-position { flex-direction: column; gap: 0; min-width: 84px; background: transparent; line-height: 1.15; }
+.reader-position:disabled { border-color: transparent; }
+.reader-counter { color: var(--text); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.reader-position-label { font-size: 11px; color: var(--accent); }
+.reader-no-position { text-align: center; color: var(--text-faint); }
+.reader-footer-end { grid-area: end; justify-self: end; display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.reader-footer-end .reader-return { min-height: 40px; }
+.reader-shortcuts { flex: 0 0 auto; white-space: nowrap; padding-inline-start: 12px; border-inline-start: 1px solid var(--line); }
+@media (hover: hover) {
+  .reader-nav-step:not(:disabled):hover, .reader-position:not(:disabled):hover,
+  .reader-mode:not(:disabled):hover, .reader-return:not(:disabled):hover,
+  .reader-bar .reader-back:not(:disabled):hover, .reader-quick-jumps button:not(:disabled):hover {
+    background: var(--surface-3); color: var(--text); border-color: var(--accent-line);
+  }
+}
+
+.reader-loading, .reader-error, .reader-page-failed {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 10px;
+  padding: 16px;
+  overflow: auto;
+  text-align: center;
+}
+.reader-page-failed { max-height: 100%; }
+.reader-loading-mark { width: 30px; height: 40px; border: 2px solid var(--accent-line); border-inline-start: 5px solid var(--accent); border-radius: 2px 5px 5px 2px; }
+.reader-error-title { color: var(--text); font-size: 17px; font-weight: 600; }
+.reader-note, .reader-jump-help { color: var(--text-faint); font-size: 13px; line-height: 1.6; }
+.reader-error-details { width: min(100%, 36rem); margin: 0 auto; font-size: 12px; color: var(--text-faint); }
+.reader-error-details summary { width: fit-content; margin-inline: auto; padding: 4px; cursor: pointer; }
+.reader-error-details p { overflow-wrap: anywhere; max-height: 5.6em; overflow: auto; user-select: text; }
+.reader-actions, .reader-quick-jumps { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.reader-actions { margin-top: 2px; }
+.reader-actions button, .reader-page-failed button, .reader-jump-dialog button, .reader-jump-dialog input { min-height: 44px; }
+
+.reader-jump-dialog {
+  box-sizing: border-box;
+  width: min(340px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  margin: auto;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 40px #0003;
+}
+.reader-jump-dialog::backdrop { background: #0008; }
+.reader-jump-head, .reader-jump-field { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.reader-jump-head h3 { font-size: 18px; }
+.reader-jump-label { display: block; margin: 12px 0 4px; color: var(--text-dim); font-size: 13px; }
+.reader-jump-field input {
+  flex: 1; width: 0; min-width: 0; padding: 4px 10px;
+  border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit;
+}
+.reader-quick-jumps { justify-content: flex-start; margin-block: 10px; }
+.reader-jump-help { border-top: 1px solid var(--line); padding-top: 8px; font-size: 12px; }
+@media (max-width: 1100px) { .reader-shortcuts { display: none; } }
+@media (max-width: 690px) {
+  .reader-bar { gap: 8px; }
+  .reader-mode { min-width: 44px; min-height: 44px; padding-inline: 6px; }
+  .reader-chapter-name { font-size: 14px; }
+  .reader-footer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "status" "nav" "chapter" "end";
+    gap: 5px;
+  }
+  .reader-status { flex-wrap: wrap; gap: 2px 10px; }
+  .reader-position-note, .reader-save { font-size: 12px; }
+  .reader-chapter-nav { justify-self: center; }
+  .reader-navigation { justify-self: stretch; display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px; }
+  .reader-footer-end { justify-self: center; flex-wrap: wrap; justify-content: center; }
+  .reader-nav-step, .reader-position { padding-inline: 6px; min-width: 0; }
+  .reader-position { min-width: 76px; }
+  .reader-return { padding-inline: 8px; }
+}
+@media (max-width: 360px) {
+  .reader-nav-step { gap: 2px; font-size: 12px; }
+  .reader-position { min-width: 64px; }
+  .reader-return { padding-inline: 5px; }
+}
+@media (max-height: 480px) and (min-width: 530px) {
+  .reader-bar { padding-block: 2px; }
+  .reader-mode { min-height: 40px; }
+  .reader-footer {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-areas: "status chapter nav end";
+    padding-block: 3px;
+  }
+  .reader-status { padding-inline: 0; }
+  .reader-shortcuts { display: none; }
+}
+
+/* T73: reader tap zones, zoom and chrome toggling (values come from engine settings). */
+/* T92: 工具栏显隐只做「自身位移动画」，舞台尺寸恒定——这是与上游一致的行为：
+   进/出沉浸模式时画面不该有任何缩放或位移。 */
+.reader-bar, .reader-footer { transition: transform 160ms ease, opacity 160ms ease, visibility 0s linear; }
+.reader-shell.is-chrome-hidden .reader-bar,
+.reader-shell.is-chrome-hidden .reader-footer {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 160ms ease, opacity 160ms ease, visibility 0s linear 160ms;
+}
+.reader-shell.is-chrome-hidden .reader-bar { transform: translateY(-101%); }
+.reader-shell.is-chrome-hidden .reader-footer { transform: translateY(101%); }
+@media (prefers-reduced-motion: reduce) {
+  .reader-bar, .reader-footer,
+  .reader-shell.is-chrome-hidden .reader-bar,
+  .reader-shell.is-chrome-hidden .reader-footer { transition: none; }
+}
+/* 沉浸阅读时鼠标也是干扰：隐藏工具栏后收起指针，移动鼠标/点击仍可唤回工具栏。 */
+.reader-shell.is-chrome-hidden,
+.reader-shell.is-chrome-hidden :is(button, a, [role="button"], summary) { cursor: none; }
+.reader-tap-zones { position: absolute; inset: 0; display: flex; z-index: 2; }
+.reader-zone { flex: 1 1 0; border: 0; background: transparent; padding: 0; }
+.reader-zone.is-center { flex: 0 0 34%; }
+.reader-zone:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.reader-single {
+  width: 100%; height: 100%; overflow: auto;
+  display: flex;
+  /* safe center: center a fitting page, but pin the top/left when it overflows. */
+  align-items: safe center;
+  justify-content: safe center;
+}
+/* Fit the page inside the stage (both dimensions); zoom > 1 switches to width scaling. */
+.reader-single .reader-page-image {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+.reader-single .reader-page-image.is-zoomed {
+  width: calc(100% * var(--reader-zoom, 1));
+  max-width: none;
+  max-height: none;
+  height: auto;
+}
+.reader-zoom { display: flex; align-items: center; gap: 2px; }
+.reader-zoom .btn-ghost { min-height: 36px; min-width: 36px; padding: 2px 6px; font-size: 15px; }
+.reader-zoom-value {
+  /* 与两侧 − / ＋ 同高：原来 36px 让百分比比按钮低 2px、看着没对齐（T90）。 */
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 52px; min-height: 40px; border: 0; background: transparent; color: var(--text-dim);
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.reader-zoom-value:not(:disabled):hover { color: var(--text); }
+@media (max-width: 680px) {
+  .reader-zoom .btn-ghost { min-height: 40px; min-width: 40px; }
+}
+
+/* Tap zones must be bounded by the reading stage, never cover the footer controls. */
+.reader-stage { position: relative; }
+.reader-tap-zones { position: absolute; inset: 0; }
+
+/* T74: chapter switching in the reader footer */
+.reader-chapter-nav { grid-area: chapter; justify-self: start; display: flex; align-items: center; gap: 2px; }
+.reader-chapter-nav .btn-ghost { min-height: 36px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+.reader-chapter-position { min-width: 42px; text-align: center; color: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+@media (max-width: 680px) {
+  .reader-chapter-nav .btn-ghost { min-height: 40px; }
+  .reader-chapter-position { display: none; }
+}
+
+/* --- T79: 上游六档模式 / 双页 / 双页切分 / 阅读设置面板 ------------------------------- */
+
+/* 顶栏的模式徽标：模式改由阅读设置面板选择，这里只显示当前值。 */
+.reader-mode-badge {
+  display: inline-flex; align-items: center; min-height: 32px; padding: 2px 10px;
+  border: 1px solid var(--line-strong); border-radius: 8px;
+  background: var(--surface-2); color: var(--text-dim); font-size: 12px; white-space: nowrap;
+}
+
+/* 双页：并排两页，各占一半宽度、按比例 contain（不使用 transform）。 */
+.reader-spread { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.reader-spread .reader-spread-cell {
+  flex: 1 1 0; min-width: 0; width: 0; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  min-height: 0; overflow: hidden;
+}
+.reader-spread .reader-page-image.is-spread {
+  display: block; flex: 0 0 auto;
+  /* 用 max-width/max-height 收进格子里，height 交给 auto —— 百分比高度在 flex/grid 混合下
+     会让元素按宽度撑高（T79 验收 P1：cell 580×619 里图片 580×870，被裁掉底部 29%）。 */
+  width: auto; height: auto; max-width: 100%; max-height: 100%;
+  object-fit: contain;
+}
+/* 放大时整块双页一起变宽变高，由 .reader-single 的滚动承接。 */
+.reader-spread.is-zoomed {
+  width: calc(100% * var(--reader-zoom, 1));
+  height: calc(100% * var(--reader-zoom, 1));
+  flex: 0 0 auto;
+}
+
+/* 双页切分：半个跨页图。宽度由组件按舞台算好，这里只负责裁切与定位。 */
+.reader-half { position: relative; overflow: hidden; flex: 0 0 auto; }
+.reader-half .reader-page-image.is-half {
+  position: absolute; top: 0; max-width: none; max-height: none; object-fit: fill;
+}
+
+/* 持续竖向：每页之间留出与上游相同的 15px（滚动定位的数学在组件里一并算）。 */
+.reader-strip.has-gap .reader-strip-page { margin-bottom: 15px; }
+
+/* 底栏的阅读设置入口（上游底栏的阅读模式按钮位置）。 */
+.reader-settings-button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 10px; font-size: 12px; }
+.reader-settings-badge { color: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .reader-settings-badge { display: none; } }
+
+/* 面板本体复用 .reader-jump-dialog 的样式，只把宽度放开一点。 */
+.reader-settings-dialog { width: min(520px, calc(100% - 24px)); }
+.reader-settings-section { margin-top: 14px; }
+.reader-settings-heading { margin-bottom: 6px; color: var(--text-dim); font-size: 13px; font-weight: 600; }
+.reader-settings-note { margin-top: 8px; }
+.reader-settings-toggle { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--text-dim); }
+.reader-settings-toggle input { width: 16px; height: 16px; }
+.reader-settings-error { margin-top: 12px; color: #d4626a; }
+/* --- T80: 图像缩放（上游 pref_image_scale_type_key） --------------------------------- */
+
+/* 放大时以放大倍率为准：不再套用下面的适配规则（.has-zoom 由组件在 zoom>1 时加上）。 */
+.reader-single.is-scale-fit_width:not(.has-zoom) { align-items: flex-start; justify-content: safe center; }
+.reader-single.is-scale-fit_width:not(.has-zoom) .reader-page-image {
+  width: 100%; height: auto; max-width: none; max-height: none;
+}
+.reader-single.is-scale-fit_width:not(.has-zoom) .reader-spread {
+  align-items: flex-start; height: auto; min-height: 100%;
+}
+.reader-single.is-scale-fit_width:not(.has-zoom) .reader-spread .reader-spread-cell {
+  height: auto; align-items: flex-start; overflow: visible;
+}
+.reader-single.is-scale-fit_width:not(.has-zoom) .reader-spread .reader-page-image.is-spread {
+  width: 100%; height: auto; max-width: none; max-height: none;
+}
+
+.reader-single.is-scale-fit_height:not(.has-zoom) { align-items: center; justify-content: safe center; }
+.reader-single.is-scale-fit_height:not(.has-zoom) .reader-page-image {
+  height: 100%; width: auto; max-width: none; max-height: none;
+}
+/* 双页 × 适应高度：格子保持整屏高、按图片宽度撑开，横向滚动交给外层。 */
+.reader-single.is-scale-fit_height:not(.has-zoom) .reader-spread {
+  align-items: flex-start; height: 100%; width: max-content; min-width: 100%;
+  /* 不参与外层 flex 的收缩，否则整行被压回视口宽再居中 → 左侧负溢出、滚不到（T80 复测）。 */
+  flex: 0 0 auto; justify-content: safe center;
+}
+.reader-single.is-scale-fit_height:not(.has-zoom) .reader-spread .reader-spread-cell {
+  flex: 0 0 auto; width: auto; height: 100%; align-items: flex-start; overflow: visible;
+}
+.reader-single.is-scale-fit_height:not(.has-zoom) .reader-spread .reader-page-image.is-spread {
+  height: 100%; width: auto; max-width: none; max-height: none;
+}
+
+.reader-single.is-scale-original_size:not(.has-zoom) { align-items: safe center; justify-content: safe center; }
+.reader-single.is-scale-original_size:not(.has-zoom) .reader-page-image {
+  width: auto; height: auto; max-width: none; max-height: none;
+}
+/* 双页 × 原始尺寸：两页都按自然像素排，格子按内容撑开，外层双向滚动（T80 验收 S-double-original_size）。 */
+.reader-single.is-scale-original_size:not(.has-zoom) .reader-spread {
+  align-items: flex-start; height: auto; width: max-content; min-width: 100%;
+  flex: 0 0 auto; justify-content: safe center;
+}
+.reader-single.is-scale-original_size:not(.has-zoom) .reader-spread .reader-spread-cell {
+  flex: 0 0 auto; width: auto; height: auto; align-items: flex-start; overflow: visible;
+}
+.reader-single.is-scale-original_size:not(.has-zoom) .reader-spread .reader-page-image.is-spread {
+  width: auto; height: auto; max-width: none; max-height: none;
+}
+
+.reader-single.is-scale-stretch:not(.has-zoom) .reader-page-image {
+  width: 100%; height: 100%; max-width: none; max-height: none; object-fit: fill;
+}
+.reader-single.is-scale-stretch:not(.has-zoom) .reader-spread { height: 100%; }
+.reader-single.is-scale-stretch:not(.has-zoom) .reader-spread .reader-page-image.is-spread {
+  width: 100%; height: 100%; max-width: none; max-height: none; object-fit: fill;
+}
+
+.reader-settings-subheading { margin-top: 16px; }
+
+/* --- T81: 阅读器主题（上游 pref_reader_theme_key）+ 显示页码 --------------------------- */
+
+/* 阅读区背景色，独立于应用主题：舞台与长条按 canvas 上色，顶栏/底栏保持应用主题。 */
+.reader-shell[data-reader-theme="black"] { --reader-canvas: #000000; }
+.reader-shell[data-reader-theme="white"] { --reader-canvas: #ffffff; }
+.reader-shell[data-reader-theme="gray"] { --reader-canvas: #202125; }
+.reader-stage, .reader-strip { background: var(--reader-canvas, var(--surface)); }
+
+/* 显示页码：阅读区右下角的叠层、不吃点击（点击区在前面）。
+   T92：底栏变成浮层后页码会被它盖住，所以用 --reader-chrome-bottom（底栏高度，由
+   ReaderScreen 量出来写到 shell 上）把自己抬到底栏之上；隐藏工具栏时落回 12px。
+   用 transform 而不是 margin，避免任何布局回流。 */
+.reader-pagenum {
+  grid-area: 1 / 1 / 2 / 2;
+  align-self: end;
+  justify-self: end;
+  margin: 0 clamp(10px, 1.4vw, 24px) 12px 0;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #000000a8;
+  color: #ffffff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transform: translateY(calc(-1 * var(--reader-chrome-bottom, 0px)));
+  transition: transform 160ms ease;
+}
+.reader-shell.is-chrome-hidden .reader-pagenum { transform: none; }
+@media (prefers-reduced-motion: reduce) { .reader-pagenum { transition: none; } }
+.reader-shell[data-reader-theme="white"] .reader-pagenum { background: #00000066; }
+
+/* 阅读设置对话框的两页签（上游：阅读模式 / 通用 / 自定义滤镜，这里做前两页）。 */
+.reader-settings-tabs { display: flex; gap: 4px; margin: 10px 0 4px; border-bottom: 1px solid var(--line); }
+.reader-settings-tab {
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 13px;
+  cursor: pointer;
+}
+.reader-settings-tab.is-active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* --- T82: 裁剪白边（上游 crop_borders） ---------------------------------------------- */
+/* 外层是「裁过之后的页面」盒子，图片按自然尺寸放大后靠负位移露出被保留的区域。 */
+.reader-crop { position: relative; overflow: hidden; flex: 0 0 auto; }
+.reader-crop .reader-page-image.is-cropped {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+}
+
+/* 适应屏幕 / 适应宽度在未放大时本就不该有横向滚动；内容按可视宽收好，
+   避免亚像素差把横向滚动条挤出来（T82 验收 minor）。 */
+.reader-single.is-scale-fit_screen:not(.has-zoom),
+.reader-single.is-scale-fit_width:not(.has-zoom) { overflow-x: hidden; }
+
+/* --- T83: 页面滤镜（上游 pref_grayscale / pref_inverted_colors） ----------------------- */
+/* 只作用于页面图片，不动工具栏与页码；两项叠加时灰度在前、反色在后。 */
+.reader-shell[data-reader-grayscale="on"] .reader-page-image { filter: grayscale(1); }
+.reader-shell[data-reader-invert="on"] .reader-page-image { filter: invert(1); }
+.reader-shell[data-reader-grayscale="on"][data-reader-invert="on"] .reader-page-image {
+  filter: grayscale(1) invert(1);
+}
+
+/* --- T84: 自定义颜色滤镜的叠加层 ------------------------------------------------------ */
+/* 与页面等大的纯色层，靠 mix-blend-mode 与页图混合；不接收指针事件。 */
+.reader-tint { position: absolute; inset: 0; pointer-events: none; }
+.reader-strip-page { position: relative; }
+.reader-color-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.reader-color-label { color: var(--text-dim); font-size: 13px; }
+.reader-color-input { width: 44px; height: 28px; padding: 0; border: 1px solid var(--line-strong); border-radius: 6px; background: transparent; }
+.reader-color-range { flex: 1 1 120px; min-width: 100px; }
+.reader-color-alpha { min-width: 28px; text-align: right; color: var(--text-faint); font-size: 12px; font-variant-numeric: tabular-nums; }

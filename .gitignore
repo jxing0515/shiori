@@ -1,0 +1,58 @@
+# --- 构建产物与工具链缓存 ---
+.gradle/
+build/
+*/build/
+.kotlin/
+out/
+dist/
+
+# --- 依赖 ---
+node_modules/
+
+# --- IDE / 系统生成 ---
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- 本地配置与凭证：永不入库 ---
+local.properties
+*.local.*
+*.private.*
+secrets.*
+*.jks
+*.keystore
+*.p12
+*.pfx
+.env
+# 示例模板必须能提交
+!*.example
+!*.example.*
+
+# --- 运行时数据 ---
+# 仓库根的 data/ 是 :data Gradle 模块，不能整体忽略，只忽略其运行时子目录
+shiori.portable
+.suwayomi-dev/
+.suwayomi-probe/
+desktop-shell/.userdata/
+data/databases/
+data/extensions/
+data/cache/
+data/logs/
+data/electron/
+data/local/
+
+# --- 验收证据 ---
+# 构建脚本把验收日志与截图写到 docs/evidence；本仓库只发布源码，不跟踪该目录
+docs/
+
+# --- 日志 ---
+*.log
+
+# --- 二进制与归档 ---
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+*.zip
+*.apk

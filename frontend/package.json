@@ -1,0 +1,28 @@
+{
+  "name": "shiori-frontend",
+  "private": true,
+  "version": "1.21.2",
+  "description": "Shiori desktop frontend (Vite + React + TS): library shelf reading the real engine over 127.0.0.1 (no mock data)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.1.0"
+  }
+}
+
+
+
+

@@ -1,0 +1,49 @@
+-- Shiori (T11): read-only aggregates behind the Statistics screen.
+--
+-- Shiori-owned file. Upstream komikku_img_upscale has no stats screen, so nothing here is
+-- ported; table definitions stay in their upstream .sq files (mangas.sq, chapters.sq,
+-- history.sq, mangas_categories.sq, categories.sq) and this file only adds SELECTs.
+--
+-- All numbers are computed by SQLite against the real library, so the UI never has to
+-- load every manga/chapter row into memory to show a count.
+
+countLibraryManga:
+SELECT COUNT(*) FROM mangas WHERE favorite = 1;
+
+countLibraryChapters:
+SELECT COUNT(*)
+FROM chapters C
+INNER JOIN mangas M ON C.manga_id = M._id
+WHERE M.favorite = 1;
+
+countLibraryReadChapters:
+SELECT COUNT(*)
+FROM chapters C
+INNER JOIN mangas M ON C.manga_id = M._id
+WHERE M.favorite = 1 AND C.read = 1;
+
+countLibraryBookmarkedChapters:
+SELECT COUNT(*)
+FROM chapters C
+INNER JOIN mangas M ON C.manga_id = M._id
+WHERE M.favorite = 1 AND C.bookmark = 1;
+
+-- `last_read = 0` is how upstream marks a reset history row (history.sq resetHistory*),
+-- so those are not "history entries" anymore.
+countHistoryEntries:
+SELECT COUNT(*) FROM history H WHERE H.last_read > 0;
+
+libraryBySource:
+SELECT M.source AS source_id, COUNT(*) AS manga_count
+FROM mangas M
+WHERE M.favorite = 1
+GROUP BY M.source
+ORDER BY manga_count DESC, M.source ASC;
+
+libraryByCategory:
+SELECT MC.category_id AS category_id, COUNT(*) AS manga_count
+FROM mangas_categories MC
+INNER JOIN mangas M ON MC.manga_id = M._id
+WHERE M.favorite = 1
+GROUP BY MC.category_id
+ORDER BY manga_count DESC, MC.category_id ASC;

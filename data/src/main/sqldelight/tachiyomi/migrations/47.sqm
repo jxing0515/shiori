@@ -1,0 +1,24 @@
+-- Shiori (T12): download queue + completion state.
+-- Existing v47 libraries get the table created here; new databases get it from download.sq
+-- directly. Keep this in sync with download.sq (verified by :data:verifyMainDatabaseMigration).
+
+CREATE TABLE chapter_download(
+    chapter_id INTEGER NOT NULL PRIMARY KEY,
+    manga_id INTEGER NOT NULL,
+    source_id INTEGER NOT NULL,
+    chapter_url TEXT NOT NULL,
+    chapter_name TEXT NOT NULL,
+    manga_title TEXT NOT NULL,
+    state TEXT NOT NULL,
+    queue_order INTEGER NOT NULL DEFAULT 0,
+    total_pages INTEGER NOT NULL DEFAULT 0,
+    downloaded_pages INTEGER NOT NULL DEFAULT 0,
+    directory TEXT,
+    error_kind TEXT,
+    error_message TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_chapter_download_state ON chapter_download(state);
+CREATE INDEX idx_chapter_download_queue ON chapter_download(queue_order, chapter_id);

@@ -1,0 +1,266 @@
+/* Shiori's reading desk. Navigation consumes height on small windows, width on larger ones.
+   Content, not the Android reference's column count, sets the 840/1440 reading measures. */
+:root { --shelf-min: 180px; --book-serif: 'Georgia','Noto Serif CJK SC','Source Han Serif SC','Songti SC','SimSun',serif; }
+:root:not([data-theme='light']):not([data-amoled='true']) { --bg:#151517; --surface:#1d1d20; --surface-2:#262629; --surface-3:#303033; --text:#f1efea; --text-dim:#d1cec9; --text-faint:#aba8a5; --text-ghost:#a29c98; }
+:root[data-theme='light'] { --bg:#f8f6f1; --surface:#fffdf9; --surface-2:#efede6; --surface-3:#e6e2d9; --text:#272625; --text-dim:#44423e; --text-faint:#64615c; --text-ghost:#6b6761; }
+.app { background:var(--bg); height:100dvh; }
+.app [hidden] { display:none !important; }
+.app :is(button:not(:disabled), select, input[type='checkbox'], [role='button'], summary) { cursor:pointer; }
+.app :is(button,a,input,select,summary,[role='button']):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.app :is(.btn-primary,.btn-ghost) {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  min-height:40px; line-height:1.3; padding:8px 14px; border-radius:9px;
+}
+.app .btn-primary { color:var(--on-accent); background:var(--accent); border-color:transparent; font-weight:650; }
+.app .btn-ghost:hover:not(:disabled) { background:var(--surface-2); border-color:var(--line-strong); }
+.app .btn-primary:hover:not(:disabled) { box-shadow:inset 0 0 0 2px var(--accent-line); }
+.rail { gap:6px; background:var(--surface); border-color:var(--line-strong); }
+.rail-brand { gap:10px; margin-block:6px 20px; color:var(--text); }
+.rail-brand-mark { width:38px; height:42px; border:0; border-radius:3px 3px 9px 3px; background:var(--accent-soft); color:var(--accent); font:600 24px/1 var(--book-serif); }
+.rail-wordmark { display:none; font:600 25px/1 var(--book-serif); letter-spacing:-1px; }
+.rail-item { position:relative; color:var(--text-dim); }
+.rail-item:hover,.rail-item.rail-note:hover { background:var(--surface-2);color:var(--text); }
+.rail-note { font-size:12px; }
+.rail-item.is-active::before { content:''; position:absolute; left:0; top:26%; bottom:26%; width:3px; background:var(--accent); border-radius:3px; }
+.rail-item.is-active { color:var(--accent); }
+@media (min-width:1201px) {
+  :root { --rail-w:168px; }
+  .rail { padding:22px 12px 15px; }
+  .rail-brand { justify-content:flex-start; padding-left:9px; margin-bottom:29px; }
+  .rail-wordmark { display:block; }
+  .rail-item { flex-direction:row; justify-content:flex-start; padding-inline:16px; height:46px; gap:14px; border-radius:9px; }
+  .rail-item span { font-size:14px; letter-spacing:.04em; }
+  .rail-item.rail-note span { font-size:12px; }
+}
+.main { min-height:0; }
+.topbar { padding:22px 0 18px; border-color:var(--line-strong); }
+.topbar-inner { align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap; }
+.title-block { gap:4px; min-width:0; }
+.eyebrow { color:var(--text-faint); font-size:10px; letter-spacing:.16em; font-weight:600; }
+.page-title { font:650 clamp(24px,2vw,33px)/1.18 var(--book-serif); letter-spacing:.035em; }
+.shelf-meta { margin:0; min-height:0; gap:8px; color:var(--text-faint); font-size:12px; flex-wrap:wrap; white-space:normal; }
+.topbar-actions { flex:1 1 420px; min-width:min(100%,320px); }
+.search { border-radius:9px; max-width:310px; height:40px; background:var(--surface); color:var(--text-dim); }
+.search input { font-size:14px; }
+.search-clear { min-width:30px; min-height:30px; }
+.seg { min-height:35px; min-width:42px; }
+.seg.is-active { background:var(--accent-soft); }
+.sort select { height:40px; }
+.subpage-trail { display:flex; align-items:center; gap:12px; padding-block:8px; color:var(--text-faint); font-size:12px; }
+/* 面包屑与 840 的实用页内容列对齐，而不是贴 1440 的边缘（两者差一个居中线，看着像错位）。 */
+.subpage-trail.aligned { max-width:var(--lists-max); margin-inline:auto; padding-inline:var(--page-pad); }
+.subpage-trail .btn-ghost { border-color:transparent; background:transparent; }
+.library-toolbar { padding-block:13px 8px; }
+.library-toolbar .filter-chips { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.library-toolbar .filter-chip { min-height:34px; }
+.library-toolbar .filter-chip.is-active { background:var(--accent-soft); color:var(--accent); }
+.downloaded-toggle { min-height:38px; }
+.technical-details { color:var(--text-faint); font-size:12px; overflow-wrap:anywhere; }
+.technical-details summary { width:fit-content; padding:5px 1px; }
+.shelf-bookmark { padding-block-start:14px; }
+.bookmark-inner { display:flex; align-items:center; gap:15px; padding:12px 16px; background:var(--surface); border-block:1px solid var(--line-strong); }
+.bookmark-tab { flex:0 0 18px; height:28px; align-self:flex-start; color:var(--accent); }
+.bookmark-copy { flex:1; min-width:0; display:grid; gap:2px; }
+.bookmark-copy strong,.bookmark-position { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.bookmark-label { font-size:11px; letter-spacing:.1em; color:var(--accent); }
+.bookmark-copy strong { font-size:16px; } .bookmark-position { font-size:12px; color:var(--text-faint); }
+.bookmark-action { flex:none; }
+.content-column.library-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,max(var(--shelf-min),var(--shelf-requested-width,0px))),1fr)); }
+.manga-card { min-width:0; }
+.cover { border-radius:7px; }
+.cover-img ~ .cover-glyph { display:none; }
+.cover-glyph { font-family:var(--book-serif); }
+.card-title { min-height:1.35em; font-size:15px; }
+.card-sub { font-size:12px; }
+.shelf-row { border-bottom:1px solid var(--line); border-radius:0; }
+.scroll-body:focus { outline:none; }
+.scroll-thumb { touch-action:none; }
+.content-column.empty-column { gap:12px; padding:clamp(26px,8vh,80px) var(--page-pad) 36px; }
+.shelf-illustration { width:120px; height:82px; fill:none; color:var(--text-faint); margin-bottom:3px; }
+.empty-column .empty-title { font:600 clamp(21px,2.2vw,29px)/1.4 var(--book-serif); color:var(--text); }
+.empty-column .empty-sub { max-width:36em; line-height:1.7; color:var(--text-faint); font-size:14px; }
+.empty-column .state-actions { justify-content:center; margin-top:4px; }
+.quiet-link,.diagnostic-link { border:0; background:none; color:var(--text-faint); font-size:12px; padding:8px; }
+.quiet-link:hover,.diagnostic-link:hover { color:var(--accent); }
+.content-column.more-home { padding:clamp(18px,3vw,32px) var(--page-pad) 40px; gap:23px; }
+.more-home .page-head { gap:4px; padding:0 0 14px; }
+.more-home h1 { font:650 29px/1.3 var(--book-serif); }
+/* 奇数个入口时网格会留一格：背景用 surface 而不是 --line，否则空格会被画成一块深色方块（T88）。
+   分隔线改由每行自己的 border 提供，空位与卡片同色。 */
+.more-home .more-rows { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0; background:var(--surface); border-color:var(--line-strong); }
+.more-home .more-row { min-width:0; min-height:68px; grid-template-columns:34px minmax(0,1fr) 12px; gap:12px; padding:11px 13px; background:var(--surface); border:0; border-top:1px solid var(--line); border-left:1px solid var(--line); }
+.more-home .more-row:first-child,
+.more-home .more-row:nth-child(2) { border-top:0; }
+.more-home .more-row:nth-child(2n+1) { border-left:0; }
+.more-home .more-row:hover { background:var(--surface-2); }
+.more-home .more-mark { width:32px;height:36px;border:0;background:var(--accent-soft);border-radius:3px 3px 8px 3px; }
+.more-home .more-sub { color:var(--text-faint); font-size:12px; }
+.more-home .diagnostic-link { align-self:flex-start; }
+.toast { background:var(--surface-3); overflow-wrap:anywhere; color:var(--text); }
+.sheet-sub { max-width:62ch; margin-top:6px; color:var(--text-faint); font-size:13px; line-height:1.65; }
+.sheet-folders { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding-bottom:14px; border-bottom:1px solid var(--line); }
+.sheet-note { flex:1 1 100%; color:var(--text-faint); font-size:12px; }
+@media (max-width:680px) {
+  .sheet-folders .btn-ghost { flex:1 1 140px; }
+}
+@media (max-width:680px) {
+  :root { --rail-w:0px; --page-pad:16px; --shelf-min:150px; --card-min:150px; --grid-gap:12px; }
+  .app { flex-direction:column; }
+  .main { flex:1 1 auto; height:auto; width:100%; min-height:0; }
+  .rail { order:2; z-index:5; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; width:100%; height:auto; flex:0 0 auto; border:0; border-top:1px solid var(--line-strong); padding:3px max(4px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left)); }
+  .rail-brand,.rail-grow,.rail .rail-note { display:none; }
+  .rail-item { height:51px; min-width:0; gap:2px; border-radius:8px; }
+  .rail-item span { font-size:12px; }
+  .rail-item.is-active::before { left:calc(50% - 10px); right:auto; top:-4px; bottom:auto; height:2px; width:20px; }
+  .topbar { padding:12px 0 10px; }
+  .topbar-inner { gap:9px; }
+  .topbar .title-block { flex:1 1 100%; display:flex; flex-direction:row; justify-content:space-between; align-items:baseline; gap:10px; }
+  .topbar .eyebrow { display:none; }
+  .page-title { font-size:25px; }
+  .topbar-actions { flex:1 1 100%; display:flex; gap:6px; min-width:0; }
+  .topbar-actions .search { flex:1; min-width:60px; max-width:none; height:44px; padding-inline:9px; }
+  .topbar-actions .seg { min-width:40px; min-height:40px; padding-inline:7px; }
+  .sort select { height:44px; max-width:100px; padding-left:7px; }
+  .sort-label { display:none; }
+  .library-toolbar { padding-top:6px; }
+  .library-toolbar .toolbar-label { display:none; }
+  .library-toolbar .toolbar-row { gap:0 6px; }
+  .library-toolbar .filter-chips { min-width:0; overflow-x:auto; flex-wrap:nowrap; scrollbar-width:thin; }
+  .library-toolbar .filter-chip { flex:none; min-height:44px; }
+  .downloaded-toggle { min-height:44px; }
+  .app :is(.btn-primary,.btn-ghost) { min-height:44px; }
+  .shelf-bookmark { padding-top:9px; }
+  .bookmark-inner { gap:10px; padding:9px 10px; }
+  .content-column.empty-column { padding-top:clamp(20px,6vh,58px); }
+  .shelf-row { display:grid; grid-template-columns:46px minmax(0,1fr); column-gap:12px; row-gap:1px; }
+  .shelf-row .row-cover { grid-row:span 2; }
+  .shelf-row .row-meta { grid-column:2; min-width:0; flex-wrap:wrap; gap:4px 9px; font-size:11px; }
+  .shelf-row .row-meta > span { width:auto; text-align:left; }
+  .shelf-row .row-time { display:none; }
+  .more-home .more-rows { grid-template-columns:minmax(0,1fr); }
+  /* 单列时第 2 行需要自己的分隔线（桌面双列规则把它当成同行去掉了）。 */
+  .more-home .more-row:nth-child(2) { border-top:1px solid var(--line); }
+  .toast { bottom:calc(65px + env(safe-area-inset-bottom)); max-width:calc(100vw - 30px); }
+  .app[data-screen='reader'] .toast { bottom:16px; }
+}
+@media (max-height:530px) and (min-width:681px) {
+  .rail { gap:0; padding-block:5px; } .rail-brand { margin-block:0 6px; }
+  .rail-item { min-height:35px; flex-shrink:1; } .topbar { padding-block:9px; }
+}
+
+/* T72: shelf multi-select */
+.batch-bar {
+  position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px var(--page-pad); margin: 0 auto 6px; max-width: var(--content-max);
+  background: var(--surface-2); border-bottom: 1px solid var(--line-strong);
+}
+.batch-count { color: var(--text); font-size: 13px; margin-right: 4px; }
+.batch-category { display: flex; align-items: center; gap: 6px; color: var(--text-faint); font-size: 12px; }
+.batch-category select { height: 36px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); padding: 0 8px; }
+.batch-danger { color: #f0b3a8; }
+.cover-check, .row-check {
+  position: absolute; z-index: 4; top: 6px; right: 6px; width: 24px; height: 24px;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.7); background: rgba(10,10,14,.55); color: #fff; font-size: 13px;
+}
+.row-check { position: static; flex: 0 0 24px; margin-right: 2px; border-color: var(--line-strong); background: var(--surface-2); color: transparent; }
+.row-check.is-on, .manga-card.is-selected .cover-check, .shelf-row.is-selected .row-check {
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+}
+.manga-card.is-selected { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
+.shelf-row.is-selected { background: var(--accent-soft); }
+@media (max-width: 680px) {
+  .batch-bar { position: static; }
+  .batch-bar .btn-ghost, .batch-bar .btn-primary { min-height: 40px; }
+}
+
+/* T75: in-app shelf action menu */
+.card-actions {
+  position: absolute; top: 6px; right: 6px; z-index: 5; width: 30px; height: 30px;
+  border: 1px solid rgba(255,255,255,.22); border-radius: 8px; background: rgba(12,12,16,.62);
+  color: #fff; font-size: 18px; line-height: 1; display: flex; align-items: center; justify-content: center;
+}
+.card-actions:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.manga-card { position: relative; }
+.shelf-row { position: relative; }
+.row-actions { position: static; flex: 0 0 32px; background: var(--surface-2); color: var(--text-dim); border-color: var(--line-strong); }
+.shelf-actions .sheet-body { display: flex; flex-direction: column; gap: 6px; }
+.shelf-action { justify-content: flex-start; width: 100%; min-height: 42px; }
+.shelf-action.is-on { border-color: var(--accent-line); color: var(--accent); }
+.shelf-action-group { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.shelf-action-group .set-footnote { flex: 1 1 100%; margin: 0; }
+.shelf-action-group .shelf-action { width: auto; flex: 0 1 auto; min-height: 36px; }
+@media (max-width: 680px) {
+  .card-actions { width: 34px; height: 34px; }
+  .row-actions { width: 36px; height: 36px; }
+}
+
+/* T76: extension repository */
+.ext-repository { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin: 12px 0 18px; background: var(--surface); }
+.ext-repository-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.ext-repository-title { margin: 0 0 3px; font-size: 13.5px; font-weight: 650; color: var(--text); }
+.ext-repository-head > :is(button) { flex: 0 0 auto; white-space: nowrap; }
+.ext-repository .text-input { width: 100%; }
+.ext-repository .ext-sub { max-width: 74ch; color: var(--text-faint); font-size: 11.5px; line-height: 1.7; }
+.ext-repository .ext-sub code { white-space: nowrap; }
+.ext-repository-list { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; }
+.ext-repository-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.ext-repository-row .btn-primary { min-height: 36px; }
+.ext-version { color: var(--text-faint); font-weight: 400; font-size: 12px; }
+
+/* 一次性读取收成页尾的一行，和仓库管理区分开（T88）。 */
+.ext-repository.is-compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 1.5fr) auto;
+  align-items: center;
+  gap: 6px 16px;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+}
+.ext-repository.is-compact .ext-repository-compact-head { min-width: 0; }
+.ext-repository.is-compact .ext-sub { margin: 2px 0 0; }
+.ext-repository.is-compact .ext-repository-compact-form { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.ext-repository.is-compact .ext-repository-compact-form .text-input { flex: 1 1 auto; min-width: 0; }
+.ext-repository.is-compact .ext-repository-compact-form button { flex: 0 0 auto; white-space: nowrap; }
+.ext-repository.is-compact .ext-repository-list,
+.ext-repository.is-compact .source-error-detail { grid-column: 1 / -1; }
+@media (max-width: 680px) {
+  .ext-repository-head { flex-direction: column; }
+  .ext-repository-row { align-items: flex-start; }
+  .ext-repository.is-compact { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* T87: extension repositories (add / enable / delete / merged catalogue) */
+.ext-repositories { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin: 12px 0 18px; background: var(--surface); }
+.ext-repositories .ext-repository-head > button { flex: 0 0 auto; white-space: nowrap; }
+.ext-repositories .ext-sub { max-width: 74ch; color: var(--text-faint); font-size: 11.5px; line-height: 1.7; }
+.ext-repositories .ext-sub code { white-space: nowrap; color: var(--text-dim); }
+.repo-add-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.repo-add-row .text-input { flex: 1 1 320px; min-width: 0; }
+.repo-store-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.repo-store-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.repo-store-row.is-disabled { opacity: 0.72; }
+.repo-store-row .ext-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.repo-store-row .ext-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.repo-catalog { margin-top: 10px; }
+.repo-catalog-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.repo-catalog-head .text-input { flex: 1 1 260px; min-width: 0; }
+.repo-catalog-store { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.repo-catalog-store-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--text); margin: 0 0 2px; }
+.repo-catalog-store .ext-repository-row { padding: 6px 0; }
+@media (max-width: 680px) {
+  .repo-store-row { flex-direction: column; }
+  .repo-store-row .ext-actions { justify-content: flex-start; }
+}
+
+/* T77: local folder row keeps its control inside the settings column */
+.set-row[data-setting-row="localSource"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+.set-row[data-setting-row="localSource"] .set-text { min-width: 0; }
+.set-row[data-setting-row="localSource"] .set-control {
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0;
+}
+.set-row[data-setting-row="localSource"] .state-actions { flex-wrap: wrap; }
+.local-path-input { width: 100%; min-width: 0; }
+@media (max-width: 680px) {
+  .set-row[data-setting-row="localSource"] { grid-template-columns: minmax(0, 1fr); }
+}
